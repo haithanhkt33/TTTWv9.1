@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard_kvpn_v9.html</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+  <style>
+    body {
+      font-family: 'Times New Roman', Times, serif;
+      background: #fff;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      margin-right: 16px;
+      margin-bottom: 8px;
+      font-size: 15px;
+    }
+    .legend-color {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      margin-right: 8px;
+      border: 1px solid #ccc;
+      display: inline-block;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      min-width: 100%;
+    }
+    .table-cell {
+      overflow-wrap: break-word;
+      min-width: 120px;
+      white-space: normal;
+    }
+    .table-header {
+      background: #f9fafb;
+      font-weight: bold;
+    }
+    .sticky-top {
+      position: sticky;
+      top: 0;
+      background: #fff;
+      z-index: 2;
+    }
+    .disabled {
+      opacity: 0.5;
+      pointer-events: none;
+    }
+    .error-message {
+      color: #dc2626;
+      font-weight: bold;
+      margin: 16px 0;
+    }
+    .loading-message {
+      color: #2563eb;
+      font-weight: bold;
+      margin: 16px 0;
+    }
+    .refresh-status {
+      font-size: 14px;
+      color: #6b7280;
+      margin-left: 8px;
+    }
+    .chart-container {
+      width: 100%;
+      height: 350px;
+      overflow: hidden;
+      margin-bottom: 32px;
+    }
+    .gauge-container {
+      width: 100%;
+      height: 180px;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .table-total {
+      background: #f3f4f6;
+      font-weight: bold;
+    }
+    .source-link {
+      color: #2563eb;
+      text-decoration: underline;
+      font-size: 15px;
+      margin-left: 12px;
+    }
+    .filter-label {
+      font-weight: bold;
+      margin-right: 8px;
+      font-size: 15px;
+    }
+    .filter-select {
+      font-size: 15px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid #d1d5db;
+      margin-right: 16px;
+      background: #fff;
+    }
+    .filter-group {
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .refresh-btn {
+      background: #2563eb;
+      color: #fff;
+      font-weight: bold;
+      border-radius: 4px;
+      padding: 6px 18px;
+      font-size: 15px;
+      margin-right: 12px;
+      transition: background 0.2s;
+    }
+    .refresh-btn:not(.disabled):hover {
+      background: #1d4ed8;
+    }
+    .dashboard-title {
+      font-size: 2rem;
+      font-weight: bold;
+      margin-bottom: 16px;
+      color: #1e293b;
+    }
+    .dashboard-subtitle {
+      font-size: 1.2rem;
+      font-weight: 500;
+      color: #334155;
+      margin-bottom: 8px;
+    }
+    .dashboard-img {
+      width: 100%;
+      max-width: 320px;
+      height: auto;
+      margin-bottom: 24px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+    }
+  </style>
+</head>
+<body>
+  <div class="w-full p-8 bg-white">
+    <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+      <div>
+        <div class="dashboard-title">Dashboard Kinh doanh KVPN</div>
+        <div class="dashboard-subtitle">Theo dõi KPI, kế hoạch, bố trí nguồn và thực hiện</div>
+      </div>
+      <img src="https://misajsc.amis.vn/oneai/g1/api/file/v1/files/binary-file/5003/0d9dd16f-7afa-45f1-86e8-359dce6649fd.html?isTemp=False&tenantCode=misa" alt="Dashboard KVPN" class="dashboard-img" />
+    </div>
+    <div class="filter-group">
+      <span class="filter-label">Nhân viên:</span>
+      <select id="filter-nhanvien" class="filter-select"></select>
+      <span class="filter-label">Năm:</span>
+      <select id="filter-nam" class="filter-select"></select>
+      <span class="filter-label">Tháng:</span>
+      <select id="filter-thang" class="filter-select"></select>
+      <span class="filter-label">Loại hình:</span>
+      <select id="filter-loaihinh" class="filter-select">
+        <option value="all">Tất cả</option>
+        <option value="ghcn">GHCN</option>
+        <option value="banmoi">Bán mới</option>
+      </select>
+      <button id="refresh-btn" class="refresh-btn">Làm mới</button>
+      <span id="refresh-status" class="refresh-status"></span>
+      <a href="https://docs.google.com/spreadsheets/d/e/2PACX-1vQgaBZ3WEwAUJOhdXrIY5zFgVPHBM0Bd5_TyZD9TzpDv7j_t1Rjme5Nzz3jNfvj6cn96PH-9Puog1Q1/pubhtml?gid=1219022857&single=true" target="_blank" class="source-link">Xem nguồn dữ liệu</a>
+    </div>
+    <div id="error-message" class="error-message" style="display:none"></div>
+    <div id="loading-message" class="loading-message" style="display:none">Đang tải dữ liệu...</div>
+    <div id="dashboard-content" style="display:none">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+        <div class="gauge-container" id="gauge-thuchien"></div>
+        <div class="gauge-container" id="gauge-botri"></div>
+      </div>
+      <div class="chart-container" id="chart-kpi"></div>
+      <div class="chart-container" id="chart-thang"></div>
+      <div class="chart-container" id="chart-nhanvien"></div>
+      <div class="mb-8">
+        <div class="dashboard-subtitle">Bảng tỷ lệ theo loại hình</div>
+        <div id="table-tyle" class="table-scroll"></div>
+      </div>
+      <div class="mb-8">
+        <div class="dashboard-subtitle">Bảng chi tiết KPI</div>
+        <div id="table-detail" class="table-scroll"></div>
+      </div>
+      <div class="mb-8">
+        <div class="dashboard-subtitle">Phân tích dữ liệu</div>
+        <div id="data-analysis"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    // Chart.js plugin registration
+    Chart.register(ChartDataLabels);
+    // Constants
+    const CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQgaBZ3WEwAUJOhdXrIY5zFgVPHBM0Bd5_TyZD9TzpDv7j_t1Rjme5Nzz3jNfvj6cn96PH-9Puog1Q1/pub?gid=1219022857&single=true&output=csv';
+    const SOURCE_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQgaBZ3WEwAUJOhdXrIY5zFgVPHBM0Bd5_TyZD9TzpDv7j_t1Rjme5Nzz3jNfvj6cn96PH-9Puog1Q1/pubhtml?gid=1219022857&single=true';
+    const REFRESH_INTERVAL = 5 * 60 * 1000; // 5 phút
+    let lastLoaded = null;
+    let rawData = [];
+    let headerMap = {};
+    let filterOptions = {
+      nhanvien: [],
+      nam: [],
+      thang: [],
+    };
+    let currentFilters = {
+      nhanvien: '',
+      nam: '',
+      thang: '',
+      loaihinh: 'all',
+    };
+    let loading = false;
+    let refreshTimer = null;
+    // Utility: CSV parser supporting quoted fields, commas, newlines
+    function parseCSV(csv) {
+      const rows = [];
+      let row = [];
+      let i = 0;
+      let field = '';
+      let inQuotes = false;
+      while (i < csv.length) {
+        const c = csv[i];
+        if (inQuotes) {
+          if (c === '"') {
+            if (csv[i+1] === '"') {
+              field += '"';
+              i++;
+            } else {
+              inQuotes = false;
+            }
+          } else {
+            field += c;
+          }
+        } else {
+          if (c === '"') {
+            inQuotes = true;
+          } else if (c === ',') {
+            row.push(field);
+            field = '';
+          } else if (c === '\r') {
+            // ignore
+          } else if (c === '\n') {
+            row.push(field);
+            rows.push(row);
+            row = [];
+            field = '';
+          } else {
+            field += c;
+          }
+        }
+        i++;
+      }
+      if (field !== '' || row.length > 0) {
+        row.push(field);
+        rows.push(row);
+      }
+      return rows;
+    }
+    // Utility: format Vietnamese number
+    function formatVNNumber(val, currency=false) {
+      if (val === null || val === undefined || val === '' || isNaN(val)) return '';
+      let num = Number(val);
+      let str = num.toLocaleString('vi-VN');
+      if (currency) str += ' VNĐ';
+      return str;
+    }
+    // Utility: parse Vietnamese number string
+    function parseVNNumber(str) {
+      if (!str) return 0;
+      str = str.replace(/[^0-9,\.\-]/g, '');
+      // Remove thousands separator
+      str = str.replace(/\.(?=\d{3,})/g, '');
+      // Replace comma with dot for decimal
+      str = str.replace(/,/g, '.');
+      let num = parseFloat(str);
+      return isNaN(num) ? 0 : num;
+    }
+    // Utility: escape HTML
+    function escapeHTML(str) {
+      if (typeof str !== 'string') return str;
+      return str.replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+    }
+    // Utility: detect header row and map columns
+    function detectHeader(rows) {
+      // Find row with "Nhân viên thực hiện", "Tổng kế hoạch", "Năm" or "Tháng"
+      let headerRowIdx = -1;
+      let headerRow = [];
+      let groupRow = null;
+      for (let i = 0; i < Math.min(4, rows.length); i++) {
+        let row = rows[i];
+        let joined = row.join(' ').toLowerCase();
+        if (joined.includes('nhân viên') && joined.includes('kế hoạch')) {
+          headerRowIdx = i;
+          headerRow = row;
+          break;
+        }
+        if (joined.includes('nhân viên') && joined.includes('thực hiện')) {
+          headerRowIdx = i;
+          headerRow = row;
+          break;
+        }
+        if (joined.includes('năm') && joined.includes('tháng')) {
+          headerRowIdx = i;
+          headerRow = row;
+          break;
+        }
+      }
+      // Support two header rows: group + detail
+      if (headerRowIdx > 0) {
+        groupRow = rows[headerRowIdx-1];
+      }
+      // Build header map
+      let map = {};
+      for (let i = 0; i < headerRow.length; i++) {
+        let name = headerRow[i].trim();
+        if (groupRow && groupRow[i]) {
+          name = groupRow[i].trim() + ' ' + name;
+        }
+        // Normalize
+        let norm = name.toLowerCase().replace(/\s+/g, ' ');
+        map[norm] = i;
+      }
+      return {headerRowIdx, headerRow, headerMap: map};
+    }
+    // Utility: get column index by normalized name or fallback
+    function getColIdx(map, names, fallbackIdx) {
+      for (let n of names) {
+        let norm = n.toLowerCase().replace(/\s+/g, ' ');
+        if (map[norm] !== undefined) return map[norm];
+      }
+      return fallbackIdx;
+    }
+    // Utility: check if a row is subtotal/total
+    function isTotalRow(row, headerMap) {
+      // Check if "Tổng", "Tổng cộng", "Subtotal" in Nhân viên
+      let idx = getColIdx(headerMap, ['nhân viên thực hiện', 'nhân viên'], 2);
+      let val = (row[idx] || '').toLowerCase();
+      return val.includes('tổng') || val.includes('subtotal') || val.includes('tổng cộng');
+    }
+    // Utility: get unique values
+    function unique(arr) {
+      return [...new Set(arr.filter(x => x && x !== ''))];
+    }
+    // Utility: get month name
+    function getMonthName(val) {
+      if (!val) return '';
+      if (/^tháng/i.test(val)) return val;
+      let m = parseInt(val);
+      if (isNaN(m)) return val;
+      return 'Tháng ' + m;
+    }
+    // Fetch CSV with anti-cache, timeout, error detection
+    async function fetchCSV() {
+      let url = CSV_URL + '&_=' + Date.now();
+      let controller = new AbortController();
+      let timeout = setTimeout(() => controller.abort(), 15000);
+      let resp;
+      try {
+        resp = await fetch(url, {
+          cache: 'no-store',
+          signal: controller.signal
+        });
+      } catch (e) {
+        clearTimeout(timeout);
+        throw new Error('Không thể kết nối tới Google Sheets.');
+      }
+      clearTimeout(timeout);
+      let text = await resp.text();
+      // Detect Google error HTML
+      if (text.startsWith('<!DOCTYPE html') || text.includes('google') && text.includes('html')) {
+        throw new Error('Google Sheets trả về lỗi HTML, có thể hết quota hoặc file không công khai.');
+      }
+      return text;
+    }
+    // Main: load and render dashboard
+    async function loadDashboard(force=false) {
+      if (loading) return;
+      loading = true;
+      document.getElementById('dashboard-content').style.display = 'none';
+      document.getElementById('error-message').style.display = 'none';
+      document.getElementById('loading-message').style.display = 'block';
+      document.getElementById('refresh-btn').classList.add('disabled');
+      document.getElementById('refresh-status').textContent = '';
+      try {
+        let csv = await fetchCSV();
+        let rows = parseCSV(csv);
+        // Detect header
+        let {headerRowIdx, headerRow, headerMap} = detectHeader(rows);
+        if (headerRowIdx === -1) throw new Error('Không tìm thấy dòng tiêu đề hợp lệ trong dữ liệu.');
+        // Parse data rows
+        let dataRows = rows.slice(headerRowIdx+1);
+        let data = [];
+        for (let row of dataRows) {
+          if (row.length < headerRow.length) continue;
+          if (isTotalRow(row, headerMap)) continue;
+          // Check if row is empty
+          if (row.every(cell => !cell || cell.trim() === '')) continue;
+          data.push(row);
+        }
+        if (data.length === 0) throw new Error('Không có dữ liệu hợp lệ.');
+        rawData = data;
+        headerMap = headerMap;
+        // Build filter options
+        let idxNhanVien = getColIdx(headerMap, ['nhân viên thực hiện', 'nhân viên'], 2);
+        let idxNam = getColIdx(headerMap, ['năm'], 0);
+        let idxThang = getColIdx(headerMap, ['tháng'], 1);
+        filterOptions.nhanvien = unique(data.map(r => r[idxNhanVien]));
+        filterOptions.nam = unique(data.map(r => r[idxNam]));
+        filterOptions.thang = unique(data.map(r => r[idxThang]));
+        // Set default filters if not set
+        if (!currentFilters.nhanvien || !filterOptions.nhanvien.includes(currentFilters.nhanvien)) {
+          currentFilters.nhanvien = '';
+        }
+        if (!currentFilters.nam || !filterOptions.nam.includes(currentFilters.nam)) {
+          currentFilters.nam = filterOptions.nam[0];
+        }
+        if (!currentFilters.thang || !filterOptions.thang.includes(currentFilters.thang)) {
+          currentFilters.thang = '';
+        }
+        // Render filter selects
+        renderFilters();
+        // Render dashboard
+        renderDashboard();
+        lastLoaded = new Date();
+        document.getElementById('refresh-status').textContent = 'Đã tải lúc ' + lastLoaded.toLocaleTimeString('vi-VN');
+        document.getElementById('dashboard-content').style.display = 'block';
+        document.getElementById('error-message').style.display = 'none';
+      } catch (e) {
+        document.getElementById('error-message').textContent = e.message;
+        document.getElementById('error-message').style.display = 'block';
+        document.getElementById('dashboard-content').style.display = 'none';
+      } finally {
+        document.getElementById('loading-message').style.display = 'none';
+        document.getElementById('refresh-btn').classList.remove('disabled');
+        loading = false;
+      }
+    }
+    // Render filter selects
+    function renderFilters() {
+      let selNhanVien = document.getElementById('filter-nhanvien');
+      selNhanVien.innerHTML = '<option value="">Tất cả</option>' + filterOptions.nhanvien.map(nv => `<option value="${escapeHTML(nv)}"${currentFilters.nhanvien===nv?' selected':''}>${escapeHTML(nv)}</option>`).join('');
+      let selNam = document.getElementById('filter-nam');
+      selNam.innerHTML = filterOptions.nam.map(nam => `<option value="${escapeHTML(nam)}"${currentFilters.nam===nam?' selected':''}>${escapeHTML(nam)}</option>`).join('');
+      let selThang = document.getElementById('filter-thang');
+      selThang.innerHTML = '<option value="">Tất cả</option>' + filterOptions.thang.map(thang => `<option value="${escapeHTML(thang)}"${currentFilters.thang===thang?' selected':''}>${escapeHTML(getMonthName(thang))}</option>`).join('');
+      let selLoaiHinh = document.getElementById('filter-loaihinh');
+      selLoaiHinh.value = currentFilters.loaihinh;
+    }
+    // Filter data
+    function filterData() {
+      let idxNhanVien = getColIdx(headerMap, ['nhân viên thực hiện', 'nhân viên'], 2);
+      let idxNam = getColIdx(headerMap, ['năm'], 0);
+      let idxThang = getColIdx(headerMap, ['tháng'], 1);
+      return rawData.filter(row => {
+        if (currentFilters.nhanvien && row[idxNhanVien] !== currentFilters.nhanvien) return false;
+        if (currentFilters.nam && row[idxNam] !== currentFilters.nam) return false;
+        if (currentFilters.thang && row[idxThang] !== currentFilters.thang) return false;
+        return true;
+      });
+    }
+    // Get KPI columns by type
+    function getKPICols(loaihinh) {
+      // Map normalized header
+      let map = headerMap;
+      // Tất cả
+      if (loaihinh === 'all') {
+        return {
+          kehoach: getColIdx(map, ['tổng kế hoạch'], 4),
+          botri: getColIdx(map, ['tổng bố trí nguồn'], 5),
+          thuchien: getColIdx(map, ['tổng thực hiện'], 6),
+        };
+      } else if (loaihinh === 'ghcn') {
+        return {
+          kehoach: getColIdx(map, ['kế hoạch ghcn'], 7),
+          botri: getColIdx(map, ['bố trí nguồn ghcn'], 8),
+          thuchien: getColIdx(map, ['thực hiện gia hạn'], 9),
+        };
+      } else if (loaihinh === 'banmoi') {
+        return {
+          kehoach: getColIdx(map, ['kế hoạch bán mới'], 10),
+          botri: getColIdx(map, ['bố trí nguồn bán mới'], 11),
+          thuchien: getColIdx(map, ['thực hiện bán mới'], 12),
+        };
+      }
+      return {};
+    }
+    // Calculate KPI summary
+    function calcKPISummary(data, loaihinh) {
+      let cols = getKPICols(loaihinh);
+      let sumKeHoach = 0, sumBoTri = 0, sumThucHien = 0;
+      for (let row of data) {
+        sumKeHoach += parseVNNumber(row[cols.kehoach]);
+        sumBoTri += parseVNNumber(row[cols.botri]);
+        sumThucHien += parseVNNumber(row[cols.thuchien]);
+      }
+      let tyleThucHien = sumKeHoach > 0 ? sumThucHien / sumKeHoach * 100 : 0;
+      let tyleBoTri = sumKeHoach > 0 ? sumBoTri / sumKeHoach * 100 : 0;
+      let chenhlech = sumThucHien - sumKeHoach;
+      let cohoi = sumBoTri - sumThucHien;
+      return {
+        sumKeHoach, sumBoTri, sumThucHien, tyleThucHien, tyleBoTri, chenhlech, cohoi
+      };
+    }
+    // Render dashboard
+    function renderDashboard() {
+      let data = filterData();
+      // KPI summary
+      let kpiAll = calcKPISummary(data, 'all');
+      let kpiGHCN = calcKPISummary(data, 'ghcn');
+      let kpiBanMoi = calcKPISummary(data, 'banmoi');
+      // Render gauges
+      renderGauge('gauge-thuchien', 'Tỷ lệ thực hiện/Kế hoạch', kpiAll.tyleThucHien);
+      renderGauge('gauge-botri', 'Tỷ lệ bố trí nguồn/Kế hoạch', kpiAll.tyleBoTri);
+      // Render KPI bar chart
+      renderKPIChart('chart-kpi', kpiAll);
+      // Render tỷ lệ bảng
+      renderTyLeTable(kpiGHCN, kpiBanMoi);
+      // Render chi tiết bảng
+      renderDetailTable(data);
+      // Render chart theo tháng
+      renderMonthChart('chart-thang', data);
+      // Render chart theo nhân viên
+      renderNhanVienChart('chart-nhanvien', data);
+      // Render phân tích dữ liệu
+      renderDataAnalysis(kpiAll, kpiGHCN, kpiBanMoi, data);
+    }
+    // Render gauge chart
+    function renderGauge(containerId, title, value) {
+      let container = document.getElementById(containerId);
+      container.innerHTML = `<canvas id="${containerId}-canvas" class="w-full h-full"></canvas>`;
+      let ctx = document.getElementById(containerId+'-canvas').getContext('2d');
+      // Gauge: use bar chart with single value
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: [title],
+          datasets: [{
+            data: [Math.round(value)],
+            label: title,
+            backgroundColor: value >= 100 ? '#22c55e' : '#2563eb',
+            borderRadius: 12,
+            barPercentage: 0.7,
+            categoryPercentage: 0.7,
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end',
+              align: 'right',
+              color: '#1e293b',
+              font: { weight: 'bold', size: 18, family: 'Times New Roman' },
+              formatter: v => v + '%',
+            },
+            title: {
+              display: true,
+              text: title,
+              font: { size: 18, family: 'Times New Roman', weight: 'bold' },
+              color: '#1e293b',
+            }
+          },
+          scales: {
+            x: {
+              min: 0,
+              max: 120,
+              ticks: {
+                callback: v => v + '%',
+                font: { family: 'Times New Roman' }
+              },
+              grid: { display: false }
+            },
+            y: {
+              grid: { display: false },
+              ticks: { font: { family: 'Times New Roman' } }
+            }
+          }
+        },
+        plugins: [ChartDataLabels]
+      });
+      // Legend
+      container.insertAdjacentHTML('beforeend', `<div class="flex mt-2"><span class="legend-item"><span class="legend-color" style="background:#2563eb"></span>Tỷ lệ dưới 100%</span><span class="legend-item"><span class="legend-color" style="background:#22c55e"></span>Tỷ lệ đạt hoặc vượt 100%</span></div>`);
+    }
+    // Render KPI bar chart
+    function renderKPIChart(containerId, kpi) {
+      let container = document.getElementById(containerId);
+      container.innerHTML = `<canvas id="${containerId}-canvas" class="w-full h-full"></canvas>`;
+      let ctx = document.getElementById(containerId+'-canvas').getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['Tổng kế hoạch', 'Tổng bố trí nguồn', 'Tổng thực hiện'],
+          datasets: [{
+            data: [kpi.sumKeHoach, kpi.sumBoTri, kpi.sumThucHien],
+            label: 'KPI',
+            backgroundColor: ['#2563eb', '#f59e42', '#22c55e'],
+            borderRadius: 12,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end',
+              align: 'end',
+              color: '#1e293b',
+              font: { weight: 'bold', size: 16, family: 'Times New Roman' },
+              formatter: v => formatVNNumber(v, true),
+            },
+            title: {
+              display: true,
+              text: 'So sánh KPI tổng',
+              font: { size: 18, family: 'Times New Roman', weight: 'bold' },
+              color: '#1e293b',
+            }
+          },
+          scales: {
+            x: {
+              ticks: { font: { family: 'Times New Roman' } },
+              grid: { display: false }
+            },
+            y: {
+              ticks: {
+                font: { family: 'Times New Roman' },
+                callback: v => formatVNNumber(v)
+              },
+              grid: { display: true }
+            }
+          }
+        },
+        plugins: [ChartDataLabels]
+      });
+      // Legend
+      container.insertAdjacentHTML('beforeend', `<div class="flex mt-2"><span class="legend-item"><span class="legend-color" style="background:#2563eb"></span>Tổng kế hoạch</span><span class="legend-item"><span class="legend-color" style="background:#f59e42"></span>Tổng bố trí nguồn</span><span class="legend-item"><span class="legend-color" style="background:#22c55e"></span>Tổng thực hiện</span></div>`);
+    }
+    // Render tỷ lệ bảng
+    function renderTyLeTable(kpiGHCN, kpiBanMoi) {
+      let html = `<table class="w-full text-sm border border-gray-300">
+        <thead><tr class="table-header">
+          <th class="table-cell">Loại hình</th>
+          <th class="table-cell">Kế hoạch</th>
+          <th class="table-cell">Bố trí nguồn</th>
+          <th class="table-cell">Thực hiện</th>
+          <th class="table-cell">Tỷ lệ bố trí nguồn/Kế hoạch</th>
+          <th class="table-cell">Tỷ lệ thực hiện/Kế hoạch</th>
+        </tr></thead>
+        <tbody>
+          <tr>
+            <td class="table-cell">GHCN</td>
+            <td class="table-cell">${formatVNNumber(kpiGHCN.sumKeHoach, true)}</td>
+            <td class="table-cell">${formatVNNumber(kpiGHCN.sumBoTri, true)}</td>
+            <td class="table-cell">${formatVNNumber(kpiGHCN.sumThucHien, true)}</td>
+            <td class="table-cell">${Math.round(kpiGHCN.tyleBoTri)}%</td>
+            <td class="table-cell">${Math.round(kpiGHCN.tyleThucHien)}%</td>
+          </tr>
+          <tr>
+            <td class="table-cell">Bán mới</td>
+            <td class="table-cell">${formatVNNumber(kpiBanMoi.sumKeHoach, true)}</td>
+            <td class="table-cell">${formatVNNumber(kpiBanMoi.sumBoTri, true)}</td>
+            <td class="table-cell">${formatVNNumber(kpiBanMoi.sumThucHien, true)}</td>
+            <td class="table-cell">${Math.round(kpiBanMoi.tyleBoTri)}%</td>
+            <td class="table-cell">${Math.round(kpiBanMoi.tyleThucHien)}%</td>
+          </tr>
+        </tbody>
+      </table>`;
+      document.getElementById('table-tyle').innerHTML = html;
+    }
+    // Render chi tiết bảng
+    function renderDetailTable(data) {
+      let cols = getKPICols(currentFilters.loaihinh);
+      let idxNhanVien = getColIdx(headerMap, ['nhân viên thực hiện', 'nhân viên'], 2);
+      let idxNam = getColIdx(headerMap, ['năm'], 0);
+      let idxThang = getColIdx(headerMap, ['tháng'], 1);
+      let html = `<table class="w-full text-sm border border-gray-300">
+        <thead><tr class="table-header sticky-top">
+          <th class="table-cell">Năm</th>
+          <th class="table-cell">Tháng</th>
+          <th class="table-cell">Nhân viên</th>
+          <th class="table-cell">Kế hoạch</th>
+          <th class="table-cell">Bố trí nguồn</th>
+          <th class="table-cell">Thực hiện</th>
+        </tr></thead>
+        <tbody>`;
+      let sumKeHoach = 0, sumBoTri = 0, sumThucHien = 0;
+      for (let row of data) {
+        let kehoach = parseVNNumber(row[cols.kehoach]);
+        let botri = parseVNNumber(row[cols.botri]);
+        let thuchien = parseVNNumber(row[cols.thuchien]);
+        sumKeHoach += kehoach;
+        sumBoTri += botri;
+        sumThucHien += thuchien;
+        html += `<tr>
+          <td class="table-cell">${escapeHTML(row[idxNam])}</td>
+          <td class="table-cell">${escapeHTML(getMonthName(row[idxThang]))}</td>
+          <td class="table-cell">${escapeHTML(row[idxNhanVien])}</td>
+          <td class="table-cell">${formatVNNumber(kehoach, true)}</td>
+          <td class="table-cell">${formatVNNumber(botri, true)}</td>
+          <td class="table-cell">${formatVNNumber(thuchien, true)}</td>
+        </tr>`;
+      }
+      html += `<tr class="table-total">
+        <td class="table-cell" colspan="3">Tổng cộng (cộng các cột Kế hoạch, Bố trí nguồn, Thực hiện)</td>
+        <td class="table-cell">${formatVNNumber(sumKeHoach, true)}</td>
+        <td class="table-cell">${formatVNNumber(sumBoTri, true)}</td>
+        <td class="table-cell">${formatVNNumber(sumThucHien, true)}</td>
+      </tr>`;
+      html += '</tbody></table>';
+      document.getElementById('table-detail').innerHTML = html;
+    }
+    // Render chart theo tháng
+    function renderMonthChart(containerId, data) {
+      let idxThang = getColIdx(headerMap, ['tháng'], 1);
+      let cols = getKPICols(currentFilters.loaihinh);
+      // Aggregate by month
+      let monthMap = {};
+      for (let row of data) {
+        let thang = getMonthName(row[idxThang]);
+        if (!monthMap[thang]) monthMap[thang] = {kehoach:0,botri:0,thuchien:0};
+        monthMap[thang].kehoach += parseVNNumber(row[cols.kehoach]);
+        monthMap[thang].botri += parseVNNumber(row[cols.botri]);
+        monthMap[thang].thuchien += parseVNNumber(row[cols.thuchien]);
+      }
+      let labels = Object.keys(monthMap);
+      let kehoach = labels.map(l => monthMap[l].kehoach);
+      let botri = labels.map(l => monthMap[l].botri);
+      let thuchien = labels.map(l => monthMap[l].thuchien);
+      let container = document.getElementById(containerId);
+      container.innerHTML = `<canvas id="${containerId}-canvas" class="w-full h-full"></canvas>`;
+      let ctx = document.getElementById(containerId+'-canvas').getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              data: kehoach,
+              label: 'Kế hoạch',
+              backgroundColor: '#2563eb',
+              borderRadius: 12,
+            },
+            {
+              data: botri,
+              label: 'Bố trí nguồn',
+              backgroundColor: '#f59e42',
+              borderRadius: 12,
+            },
+            {
+              data: thuchien,
+              label: 'Thực hiện',
+              backgroundColor: '#22c55e',
+              borderRadius: 12,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end',
+              align: 'end',
+              color: '#1e293b',
+              font: { weight: 'bold', size: 14, family: 'Times New Roman' },
+              formatter: v => formatVNNumber(v),
+            },
+            title: {
+              display: true,
+              text: 'KPI theo tháng',
+              font: { size: 18, family: 'Times New Roman', weight: 'bold' },
+              color: '#1e293b',
+            }
+          },
+          scales: {
+            x: {
+              ticks: { font: { family: 'Times New Roman' } },
+              grid: { display: false }
+            },
+            y: {
+              ticks: {
+                font: { family: 'Times New Roman' },
+                callback: v => formatVNNumber(v)
+              },
+              grid: { display: true }
+            }
+          }
+        },
+        plugins: [ChartDataLabels]
+      });
+      // Legend
+      container.insertAdjacentHTML('beforeend', `<div class="flex mt-2"><span class="legend-item"><span class="legend-color" style="background:#2563eb"></span>Kế hoạch</span><span class="legend-item"><span class="legend-color" style="background:#f59e42"></span>Bố trí nguồn</span><span class="legend-item"><span class="legend-color" style="background:#22c55e"></span>Thực hiện</span></div>`);
+    }
+    // Render chart theo nhân viên
+    function renderNhanVienChart(containerId, data) {
+      let idxNhanVien = getColIdx(headerMap, ['nhân viên thực hiện', 'nhân viên'], 2);
+      let cols = getKPICols(currentFilters.loaihinh);
+      // Aggregate by nhân viên
+      let nvMap = {};
+      for (let row of data) {
+        let nv = row[idxNhanVien];
+        if (!nvMap[nv]) nvMap[nv] = {kehoach:0,botri:0,thuchien:0};
+        nvMap[nv].kehoach += parseVNNumber(row[cols.kehoach]);
+        nvMap[nv].botri += parseVNNumber(row[cols.botri]);
+        nvMap[nv].thuchien += parseVNNumber(row[cols.thuchien]);
+      }
+      let labels = Object.keys(nvMap);
+      let kehoach = labels.map(l => nvMap[l].kehoach);
+      let botri = labels.map(l => nvMap[l].botri);
+      let thuchien = labels.map(l => nvMap[l].thuchien);
+      let container = document.getElementById(containerId);
+      container.innerHTML = `<canvas id="${containerId}-canvas" class="w-full h-full"></canvas>`;
+      let ctx = document.getElementById(containerId+'-canvas').getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              data: kehoach,
+              label: 'Kế hoạch',
+              backgroundColor: '#2563eb',
+              borderRadius: 12,
+            },
+            {
+              data: botri,
+              label: 'Bố trí nguồn',
+              backgroundColor: '#f59e42',
+              borderRadius: 12,
+            },
+            {
+              data: thuchien,
+              label: 'Thực hiện',
+              backgroundColor: '#22c55e',
+              borderRadius: 12,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            datalabels: {
+              anchor: 'end',
+              align: 'end',
+              color: '#1e293b',
+              font: { weight: 'bold', size: 14, family: 'Times New Roman' },
+              formatter: v => formatVNNumber(v),
+            },
+            title: {
+              display: true,
+              text: 'KPI theo nhân viên',
+              font: { size: 18, family: 'Times New Roman', weight: 'bold' },
+              color: '#1e293b',
+            }
+          },
+          scales: {
+            x: {
+              ticks: { font: { family: 'Times New Roman' } },
+              grid: { display: false }
+            },
+            y: {
+              ticks: {
+                font: { family: 'Times New Roman' },
+                callback: v => formatVNNumber(v)
+              },
+              grid: { display: true }
+            }
+          }
+        },
+        plugins: [ChartDataLabels]
+      });
+      // Legend
+      container.insertAdjacentHTML('beforeend', `<div class="flex mt-2"><span class="legend-item"><span class="legend-color" style="background:#2563eb"></span>Kế hoạch</span><span class="legend-item"><span class="legend-color" style="background:#f59e42"></span>Bố trí nguồn</span><span class="legend-item"><span class="legend-color" style="background:#22c55e"></span>Thực hiện</span></div>`);
+    }
+    // Render phân tích dữ liệu
+    function renderDataAnalysis(kpiAll, kpiGHCN, kpiBanMoi, data) {
+      let bullet = `<ul class="list-disc pl-6 text-sm">
+        <li>Tổng kế hoạch: <b>${formatVNNumber(kpiAll.sumKeHoach, true)}</b></li>
+        <li>Tổng bố trí nguồn: <b>${formatVNNumber(kpiAll.sumBoTri, true)}</b></li>
+        <li>Tổng thực hiện: <b>${formatVNNumber(kpiAll.sumThucHien, true)}</b></li>
+        <li>Tỷ lệ thực hiện/Kế hoạch: <b>${Math.round(kpiAll.tyleThucHien)}%</b></li>
+        <li>Tỷ lệ bố trí nguồn/Kế hoạch: <b>${Math.round(kpiAll.tyleBoTri)}%</b></li>
+        <li>Chênh lệch thực hiện so với kế hoạch: <b>${formatVNNumber(kpiAll.chenhlech, true)}</b></li>
+        <li>Cơ hội (bố trí nguồn chưa thực hiện): <b>${formatVNNumber(kpiAll.cohoi, true)}</b></li>
+        <li>Loại hình GHCN: Kế hoạch <b>${formatVNNumber(kpiGHCN.sumKeHoach, true)}</b>, Thực hiện <b>${formatVNNumber(kpiGHCN.sumThucHien, true)}</b>, Tỷ lệ <b>${Math.round(kpiGHCN.tyleThucHien)}%</b></li>
+        <li>Loại hình Bán mới: Kế hoạch <b>${formatVNNumber(kpiBanMoi.sumKeHoach, true)}</b>, Thực hiện <b>${formatVNNumber(kpiBanMoi.sumThucHien, true)}</b>, Tỷ lệ <b>${Math.round(kpiBanMoi.tyleThucHien)}%</b></li>
+        <li>Nhân viên có tổng thực hiện cao nhất: <b>${getTopNhanVien(data, 'thuchien')}</b></li>
+        <li>Tháng có tổng thực hiện cao nhất: <b>${getTopThang(data, 'thuchien')}</b></li>
+      </ul>`;
+      document.getElementById('data-analysis').innerHTML = bullet;
+    }
+    // Get top nhân viên
+    function getTopNhanVien(data, type) {
+      let idxNhanVien = getColIdx(headerMap, ['nhân viên thực hiện', 'nhân viên'], 2);
+      let cols = getKPICols(currentFilters.loaihinh);
+      let map = {};
+      for (let row of data) {
+        let nv = row[idxNhanVien];
+        let val = parseVNNumber(row[cols[type]]);
+        map[nv] = (map[nv] || 0) + val;
+      }
+      let top = Object.entries(map).sort((a,b) => b[1]-a[1])[0];
+      return top ? escapeHTML(top[0]) + ' (' + formatVNNumber(top[1], true) + ')' : '';
+    }
+    // Get top tháng
+    function getTopThang(data, type) {
+      let idxThang = getColIdx(headerMap, ['tháng'], 1);
+      let cols = getKPICols(currentFilters.loaihinh);
+      let map = {};
+      for (let row of data) {
+        let thang = getMonthName(row[idxThang]);
+        let val = parseVNNumber(row[cols[type]]);
+        map[thang] = (map[thang] || 0) + val;
+      }
+      let top = Object.entries(map).sort((a,b) => b[1]-a[1])[0];
+      return top ? escapeHTML(top[0]) + ' (' + formatVNNumber(top[1], true) + ')' : '';
+    }
+    // Filter change events
+    document.getElementById('filter-nhanvien').addEventListener('change', e => {
+      currentFilters.nhanvien = e.target.value;
+      renderDashboard();
+    });
+    document.getElementById('filter-nam').addEventListener('change', e => {
+      currentFilters.nam = e.target.value;
+      renderDashboard();
+    });
+    document.getElementById('filter-thang').addEventListener('change', e => {
+      currentFilters.thang = e.target.value;
+      renderDashboard();
+    });
+    document.getElementById('filter-loaihinh').addEventListener('change', e => {
+      currentFilters.loaihinh = e.target.value;
+      renderDashboard();
+    });
+    document.getElementById('refresh-btn').addEventListener('click', () => {
+      loadDashboard(true);
+    });
+    // Auto refresh
+    function startAutoRefresh() {
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshTimer = setInterval(() => {
+        loadDashboard();
+      }, REFRESH_INTERVAL);
+    }
+    // Initial load
+    loadDashboard();
+    startAutoRefresh();
+  </script>
+</body>
+</html>
